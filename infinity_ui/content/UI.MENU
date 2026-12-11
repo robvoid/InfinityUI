@@ -15685,6 +15685,7 @@ menu
 	partyImport = {}
 	rgClearPartyOnce = 0
 	rgIwdSoloPlay = 0
+	rgPartyMode = 0 -- 1 while the create-party screen (or a member) is open
 	
 function rgClearPartyScreen()
 	if rgClearPartyOnce == 1 then
@@ -15702,32 +15703,60 @@ function rgClearPartyScreen()
 		end
 	end
 end
+function rgGetPartyImportCharacter(num)
+	if partyImport == nil or partyImport.character == nil then
+		return nil
+	end
+	return partyImport.character[num]
+end
 function rgGetImportButtonString(num)
-	if partyImport.character[num].createdelete == getUiString('CREATE_BUTTON'):lower() then
+	local character = rgGetPartyImportCharacter(num)
+	if character == nil then
+		return getUiString('IMPORT_BUTTON')
+	end
+	if character.createdelete == getUiString('CREATE_BUTTON'):lower() then
 		return getUiString('IMPORT_BUTTON')
 	else
-		return partyImport.character[num].createdelete
+		return character.createdelete
 	end
 end
 function rgGetImportButtonState(num)
-	if partyImport.character[num].createdelete == getUiString('CREATE_BUTTON'):lower() then
+	local character = rgGetPartyImportCharacter(num)
+	if character == nil then
+		return 1
+	end
+	if character.createdelete == getUiString('CREATE_BUTTON'):lower() then
 		return 0
 	else
 		return 1
 	end
 end
 function rgGetCreateButtonString(num)
-	if partyImport.character[num].createdelete == getUiString('CREATE_BUTTON'):lower() then
+	local character = rgGetPartyImportCharacter(num)
+	if character == nil then
+		return getUiString('CREATE_BUTTON')
+	end
+	if character.createdelete == getUiString('CREATE_BUTTON'):lower() then
 		return getUiString('CREATE_BUTTON')
 	else
-		return partyImport.character[num].name
+		return character.name
 	end
 end
 function rgCreateButtonClick(num)
-	if partyImport.character[num].createdelete == getUiString('CREATE_BUTTON'):lower() then
+	local character = rgGetPartyImportCharacter(num)
+	if character == nil then
+		return
+	end
+	if character.createdelete == getUiString('CREATE_BUTTON'):lower() then
 		createPartyScreen:OnCreateDeleteButtonClick(num-1)
-		Infinity_PopMenu()
-		Infinity_PushMenu('CHARGEN')
+		-- The engine switches screens and pushes the CHARGEN menu itself
+		-- (vanilla only calls the engine here). Popping and pushing it again
+		-- leaves a stale menu entry and is the suspected cause of the
+		-- party-screen crashes. Keep the old workaround for IWD only.
+		if rgGameEngine == 3 then
+			Infinity_PopMenu()
+			Infinity_PushMenu('CHARGEN')
+		end
 	else
 		createPartyScreen:OnPortraitButtonClick(num-1)
 	end
@@ -15757,6 +15786,7 @@ menu
 	align center top
 	onOpen "
 		rgGetPartyArea()
+		rgPartyMode = 1
 		if rgGameEngine == 3 then
 			Infinity_SetBackground('BACKGROUND')
 		end
@@ -16251,6 +16281,7 @@ menu
 		pad 8 2 8 2
 		action 
 		"
+			rgPartyMode = 0
 			createPartyScreen:OnBackButtonClick()
 		"
 	}
@@ -17271,6 +17302,7 @@ button
 		action 
 		"
 			Infinity_PopMenu(); 
+			rgPartyMode = 0
 			if rgGameEngine == 3 then
 				rgClearPartyOnce = 1
 				startEngine:OnCreatePartyButtonClick();
@@ -34850,15 +34882,15 @@ menu
 		ScaleToClip
 		clickable lua "createCharScreen:IsMainBackButtonClickable()"
 		action "
-			createCharScreen:OnMainBackButtonClick()
-			createCharScreen:OnMainBackButtonClick()
-			createCharScreen:OnMainBackButtonClick()
-			createCharScreen:OnMainBackButtonClick()
-			createCharScreen:OnMainBackButtonClick()
-			createCharScreen:OnMainBackButtonClick()
-			createCharScreen:OnMainBackButtonClick()
-			createCharScreen:OnMainBackButtonClick()
-			createCharScreen:OnMainBackButtonClick()
+			-- Walk back to step 0, but never past it: the remaining calls used
+			-- to run after the screen had already switched back to the party
+			-- view and could crash (community reports).
+			for i = 1, 9 do
+				if i > 1 and createCharScreen:GetCurrentStep() == 0 then
+					break
+				end
+				createCharScreen:OnMainBackButtonClick()
+			end
 			
 			if rgGameEngine == 3 then
 				createCharScreen:OnMainCancelButtonClick()
@@ -40906,6 +40938,24 @@ menu
 			if rgGameEngine ~= 3 then
 				createCharScreen:AcceptCharacter(-1)
 			end
+		"
+	}
+	button
+	{
+		name "rgChargenNamePartyButton"
+		enabled "rgGameEngine == 2 and rgPartyMode == 0"
+		area 235 225 400 75
+		bam		rgdmbut2
+		sequence lua "RgUISkin"
+		ScaleToClip
+		pad 10 8 10 8
+		text "CREATE_PARTY_BUTTON"
+		text style "button"
+		clickable lua "createCharScreen:IsDoneButtonClickable()"
+		action "
+			Infinity_PopMenu();
+			createCharScreen:OnDoneButtonClick();
+			createCharScreen:OnAdvancedButtonClick();
 		"
 	}
 	
